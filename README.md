@@ -1,1 +1,1 @@
-# data-analysis-for-epidemiology
+# Data Analysis for Epidemiology
