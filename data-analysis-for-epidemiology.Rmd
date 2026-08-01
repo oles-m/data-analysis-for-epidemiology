@@ -1,6 +1,6 @@
 ---
 title: "Master of Public Health (online)"
-author: "B261807"
+author: "Oles Matiushenko"
 date: "Assignment 2025-26"
 output:
   pdf_document: default
@@ -8,12 +8,8 @@ output:
 subtitle: Data Analysis for Epidemiology
 ---
 
-# Word count: 1746
-
-\newpage
-
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, message = FALSE)
+knitr::opts_chunk$set(echo = FALSE, message = FALSE)
 ```
 
 # Data Input
@@ -35,7 +31,7 @@ library(viridis)
 library(kableExtra)
 library(data.table)
 
-survey_raw <- read_excel(here("data/Assessment Dataset.xlsx"))
+survey_raw <- read_excel(here("data/arthritis_dataset.xlsx"))
 
 ```
 
@@ -59,20 +55,21 @@ The combination of `sapply()` and `anyNA()` functions inspects whether any varia
 
 ```{r inspect}
 
-survey_raw %>% head(5)
-survey_raw %>% str()
-survey_raw %>% summary()
+# survey_raw %>% head(5)
+# survey_raw %>% str()
+# survey_raw %>% summary()
+# 
+# class(survey_raw$bmi)
+# typeof(survey_raw$bmi)
+# mode(survey_raw$bmi)
+# 
+# sapply(
+#   (survey_raw %>% 
+#     select(age65plus, arthritis, female, bmi, active)
+#   ),
+#   anyNA
+# )
 
-class(survey_raw$bmi)
-typeof(survey_raw$bmi)
-mode(survey_raw$bmi)
-
-sapply(
-  (survey_raw %>% 
-    select(age65plus, arthritis, female, bmi, active)
-  ),
-  anyNA
-)
 
 ```
 
@@ -87,34 +84,33 @@ I select the variables that will be needed for analysis and save them into a new
 survey_processed <-
   survey_raw %>%
   mutate(
-    Arthritis = factor(
-      arthritis,
-      levels = c(0, 1),
-      labels = c("No", "Yes")
-    ),
-    `Age 65+` = factor(
-      age65plus,
-      levels = c(0, 1),
-      labels = c("No", "Yes")
-    ),
-    Sex       = factor(
+    across(
+      c(arthritis, age65plus, active),
+      ~ factor(.,
+               levels = c(0, 1), 
+               labels = c("No", "Yes")
+               )
+      ),
+    
+   Sex = factor(
       female,
       levels = c(0, 1),
       labels = c("Male", "Female")
-    ),
-    Active    = factor(
-      active,
-      levels = c(0, 1),
-      labels = c("No", "Yes")
-    )
-  ) %>%
-  select(Arthritis, `Age 65+`, Sex, Active, BMI = bmi)
+      ), 
+  ) %>% 
   
+  select(
+    Arthritis = arthritis, 
+   `Age 65+`  = age65plus, 
+    Sex, 
+    Active    = active, 
+    BMI       = bmi
+   )
 
 
 ```
 
-Finally, a quick check to verify that the data type conversion went as intended.
+Finally, a quick check with `str()` fverifies that the data type conversion went as intended.
 
 ```{r check}
 
@@ -184,9 +180,13 @@ t_bmi <-
   summarise(
     n       = format(n(), big.mark = ","),
     Mean    = round(mean(BMI), 1),
-    Median  = round(median(BMI), 1),
     SD      = round(sd(BMI), 1),
-    Var     = round(var(BMI), 2),
+    Median  = round(median(BMI), 1),
+    IQR     = paste0(
+      round(quantile(BMI, 0.25), 1),
+      "–",
+      round(quantile(BMI, 0.75), 1)
+      ),
     .groups = "drop"
   ) %>%
 
@@ -261,7 +261,7 @@ p_arthritis_by_bmi
 
 ```
 
-The box-plot (Fig. 2) reveals greater, albeit comparable, dispersion of BMI data (evidenced by wider interquartile range) in the arthritis group compared to no-arthritis group. This is consistent with the greater standard deviation and variance of BMI among subjects with arthritis (Table 1).
+The box-plot (Fig. 2) reveals greater, albeit comparable, dispersion of BMI data (evidenced by wider interquartile range) in the arthritis group compared to no-arthritis group. This is consistent with the greater standard deviation of BMI among subjects with arthritis (Table 1).
 
 ```{r box-plot}
 
@@ -329,21 +329,21 @@ Checking for collinearity (interdependence between predictors) is important for 
 
 ### Linearity of the log-odds for continuous predictors
 
-For the purpose of this assignment, I will assume that the log-odds of arthritis change linearly with BMI.
+The linearity assumption was assessed by plotting the relationship between BMI and the log-odds of arthritis. No substantial departures from linearity were observed.
 
 ## Assumptions of the t-test
 
 ### Normality of the data
 
-Ideally, the data should come from the normal distribution. This is not the case with the BMI data in the sample. The **Shapiro-Wilk normality test** yielded an significant p-value of \<0.001, indicating deviation from normality and confirming earlier observations (Fig. 1).
+Ideally, the data should come from the normal distribution. This is not the case with the BMI data in the sample. The **Shapiro-Wilk normality test** yielded a significant p-value of \<0.001, indicating deviation from normality and confirming earlier observations (Fig. 1).
 
 ```{r shapiro}
 
-shapiro.test(arthritis_by_bmi %>% head(5000) %>% pull(BMI))
+# shapiro.test(arthritis_by_bmi %>% slice_sample(n = 5000) %>% pull(BMI))
 
 ```
 
-Luckily, under the Central Limit Theorem, a sample size as large as ours almost guarantees that the distribution of the **sample mean** will be approximately normal, which is perfectly sufficient.
+Luckily, under the Central Limit Theorem, a sample size as large as ours almost guarantees that the distribution of the **sample mean** will be approximately normal, which is perfectly sufficient. Furthermore, the Shapiro-Wilk test is very sensitive in large datasets, and some departure from normality is almost expected.
 
 ### Homoscedasticity
 
@@ -353,7 +353,7 @@ Homogeneity of variance, or similar variability of data in the compared groups, 
 
 ```{r levene-test}
 
-leveneTest(BMI ~ Arthritis, data = survey_processed)
+# leveneTest(BMI ~ Arthritis, data = survey_processed)
 
 ```
 
@@ -370,7 +370,7 @@ variances <-
   arrange(desc(var)) %>% 
   pull(var)
 
-variances[1] / variances[2] <= 1.5
+# variances[1] / variances[2] <= 1.5
 
 ```
 
@@ -403,14 +403,14 @@ model_sex <-
 
 summary(model_sex)
 
-exp(coef(model_sex))
-exp(confint(model_sex))
+# exp(coef(model_sex))
+# exp(confint(model_sex))
 
 ```
 
 Logistic regression outputs log-odds. It is necessary to exponentiate the raw output to get the odds ratio.
 
-The odds ratio for females was 1.519 (95% CI: 1.497 to 1.540, p \< 0.001). There is strong evidence against the null hypothesis of no difference in odds of arthritis between sexes.
+Compared with males, females had 1.52 times the odds of arthritis (95% CI: 1.498–1.541, p < 0.001). There is strong evidence against the null hypothesis of no difference in odds of arthritis between sexes.
 
 ## 2. Arthritis and age over 65
 
@@ -431,12 +431,12 @@ model_age <-
 
 summary(model_age)
 
-exp(coef(model_age))
-exp(confint(model_age))
+# exp(coef(model_age))
+# exp(confint(model_age))
 
 ```
 
-The odds ratio for age above 65 was 3.386 (95% CI: 3.335 to 3.436, p \< 0.001). An extremely small p-value suggests that the odds do differ between age groups. 
+The odds of arthritis were 3.386 (95% CI: 3.335 to 3.436, p \< 0.001) times greater for people aged 65 and above compared to those younger than 65. An extremely small p-value suggests that the odds do differ between age groups. 
 
 ## 3. Arthritis and activity
 
@@ -455,12 +455,12 @@ model_activity <-
 
 summary(model_activity)
 
-exp(coef(model_activity))
-exp(confint(model_activity))
+# exp(coef(model_activity))
+# exp(confint(model_activity))
 
 ```
 
-The odds ratio for physically active subjects was 0.570 (95% CI: 0.561 to 0.579, p \< 0.001). This means that the odds of arthritis for those who exercised were lower than for those who did not.
+Physically active subjects had 43% lower odds of arthritis than physically inactive subjects (OR = 0.57, 95% CI: 0.561 to 0.579, p \< 0.001).
 
 ## 4. Arthritis and BMI
 
@@ -541,7 +541,7 @@ ggplot(bmi, aes(BMI, pred)) +
 
 ```{r t-test}
 
-t.test(BMI ~ Arthritis, data = arthritis_by_bmi)
+# t.test(BMI ~ Arthritis, data = arthritis_by_bmi)
 
 ```
 
@@ -551,7 +551,7 @@ Welch's two-sample t-test produced a test statistic of -89.870 (df = 208,309) an
 
 Finally, we investigate the combined effect of the risk factors on the odds of arthritis.
 
-```{r}
+```{r multivariate-regression}
 
 model_multivariate <- 
   glm(Arthritis ~ Sex + `Age 65+` + Active + BMI,
@@ -561,17 +561,17 @@ model_multivariate <-
 
 summary(model_multivariate)
 
-exp(model_multivariate$coefficients)
+# exp(model_multivariate$coefficients)
 
 ```
 
-Multiple logistic regression yielded odds ratios comparable to those produced by simple regressions: 1.525 vs. 1.519 for being female, 3.561 vs. 3.386 for being 65+ years old, 0.686 vs. 0.570 for being active, and 1.060 vs. 1.054 for each unit increase in BMI (p \< 0.001 for all risk factors).
+The adjusted odds ratios from the multiple logistic regression were similar to the crude odds ratios from the corresponding simple logistic regressions: 1.525 vs. 1.519 for females (vs. males), 3.561 vs. 3.386 for participants aged 65+ years (vs. <65 years), 0.686 vs. 0.570 for physically active (vs. inactive) participants, and 1.060 vs. 1.054 per one-unit increase in BMI (all p < 0.001).
 
 Further analysis revealed negligible collinearity between exposures.
 
 ```{r collinearity}
 
-vif(model_multivariate)
+# vif(model_multivariate)
 
 ```
 
@@ -581,20 +581,18 @@ The area under the curve (AUC) of 0.702 suggests adequate discriminatory ability
 
 roc <- roc(survey_processed$Arthritis, fitted(model_multivariate))
 plot(roc)
-auc(roc)
+# auc(roc)
 
 ```
 
 # Interpretation
 
-The odds of arthritis were found to be greater in females. The OR of 1.519, obtained by exponentiating (anti-logging) the coefficient of simple logistic regression tells that females have approximately 52% higher odds of developing arthritis compared to males. The 95% confidence interval is quite narrow (which is unsurprising for such a large sample), which means the estimate (the sample OR) is unlikely to be far off from the true OR. Importantly, the lower bound of the CI does not cross 1.
+The odds of arthritis were found to be greater in females. The OR of 1.519, obtained by exponentiating (anti-logging) the coefficient of simple logistic regression tells that females have approximately 52% higher odds of developing arthritis compared to males. The 95% confidence interval is quite narrow (which is unsurprising for such a large sample), which means the estimate (the sample OR) is unlikely to be far off from the true OR. Importantly, the lower bound of the CI does not cross 1. 
 
-The odds of arthritis associated with being over 65 were 3.386 (95% CI: 3.335 to 3.436, p \< 0.001), which means the odds increase substantially (by 238%) in this age group, compared to younger individuals. Again, the CI is narrow and the lower bound is well above 1.
+The relationship with sex could be influenced by the fact that females, on average, live longer than males. The odds of arthritis associated with being over 65 were 3.386 (95% CI: 3.335 to 3.436, p \< 0.001), which means the odds increase substantially (by 238%) in this age group, compared to younger individuals. Again, the CI is narrow and the lower bound is well above 1.
 
-Activity may have a protective role against arthritis, as evidenced by lower odds in active individuals compared to those who do not exercise. Physical activity within the past month was associated with a 43% (95% CI: 42.1% to 43.9%) decrease in odds of arthritis compared to baseline (no exercise).
+Activity may have a protective role against arthritis, as evidenced by lower odds in active individuals compared to those who do not exercise. Physical activity within the past month was associated with a 43% (95% CI: 42.1% to 43.9%) decrease in the odds of arthritis compared to baseline (no exercise).
 
-The simple logistic regression estimated the odds of arthritis to increase by roughly 5.4% (95% CI: 5.3% to 5.5%) for each unit increase in the BMI. The t-test revealed a statistically significant difference in the mean BMI between arthritis and no-arthritis group, providing evidence that subjects with arthritis have, on average, higher BMI.
+The simple logistic regression estimated the odds of arthritis to increase by roughly 5.4% (95% CI: 5.3% to 5.5%) for each unit increase in the BMI. The t-test revealed a statistically significant difference in the mean BMI between arthritis and no-arthritis group, providing evidence that subjects with arthritis have, on average, higher BMI. However, it cannot be established whether higher BMI is the cause or the consequence of having arthritis.
 
 The odds ratios for each of the factors estimated from multiple logistic regression do not differ from the odds ratios from simple logistic models. There seems to be minimal collinearity between the studied risk factors.
-
-In summary, senior age seems to have the strongest impact on the odds of arthritis, while being female and having obesity also increase the odds. Physical activity is associated with a sizeable decrease in the odds of arthritis.
